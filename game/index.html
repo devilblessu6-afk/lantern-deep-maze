@@ -1,0 +1,68 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>Lantern Deep — a maze run</title>
+<style>body{margin:0;background:#0b1020;color:#e8ecff;font-family:Georgia,serif;display:flex;flex-direction:column;align-items:center}
+h1{margin:14px 0 2px;font-size:34px;letter-spacing:3px;color:#ffd98a}.sub{color:#9fb0e8;margin-bottom:10px;font-style:italic}
+#hud{display:flex;gap:26px;font-size:18px;margin:8px}#hud b{color:#ffd98a}
+canvas{background:#111a33;border:3px solid #ffd98a;border-radius:10px;box-shadow:0 0 40px #24306b}
+#msg{height:28px;font-size:20px;color:#8ef0c1;margin:8px}button{background:#ffd98a;border:0;padding:9px 22px;font-size:16px;border-radius:8px;cursor:pointer;font-family:inherit}
+p{color:#9fb0e8}</style></head><body>
+<h1>🏮 LANTERN DEEP</h1><div class="sub">Carry the lantern. Map the dark. Find the golden door.</div>
+<div id="hud"><span>⏱ Time <b id="time">0.0s</b></span><span>👣 Steps <b id="steps">0</b></span><span>🗝 Keys <b id="keys">0/3</b></span><span>🪙 Coins <b id="coins">0</b></span><span>🗺 Mapped <b id="mapped">0%</b></span><span>Level <b id="level">1</b></span></div>
+<canvas id="c" width="880" height="620"></canvas>
+<div id="msg">Arrow keys / WASD to move. Collect 3 keys, then reach the golden door!</div>
+<button onclick="newGame()">↻ New maze</button>
+<p>Your lantern reveals the maze around you — the minimap (top-right) fills in as you explore. Fog never forgets where you've been.</p>
+<script>
+const cv=document.getElementById('c'),x=cv.getContext('2d');
+let W=27,H=19,cell=30,ox=20,oy=20,maze,px,py,keys,coins,steps,t0,seen,level=1,items,done;
+function gen(){maze=Array.from({length:H},()=>Array(W).fill(1));let st=[[1,1]];maze[1][1]=0;
+ while(st.length){let[cx,cy]=st[st.length-1],ds=[[2,0],[-2,0],[0,2],[0,-2]].filter(([dx,dy])=>cx+dx>0&&cy+dy>0&&cx+dx<W-1&&cy+dy<H-1&&maze[cy+dy][cx+dx]===1);
+  if(!ds.length){st.pop();continue}let[dx,dy]=ds[Math.random()*ds.length|0];maze[cy+dy/2][cx+dx/2]=0;maze[cy+dy][cx+dx]=0;st.push([cx+dx,cy+dy])}
+ // braid: knock some walls for loops
+ for(let i=0;i<40;i++){let a=1+(Math.random()*(W-2)|0),b=1+(Math.random()*(H-2)|0);if(maze[b][a]===1&&((maze[b][a-1]===0&&maze[b][a+1]===0)||(maze[b-1][a]===0&&maze[b+1][a]===0)))maze[b][a]=0}}
+function place(n){let out=[];while(out.length<n){let a=1+(Math.random()*(W-2)|0),b=1+(Math.random()*(H-2)|0);
+ if(maze[b][a]===0&&!(a<4&&b<4)&&!(a>W-5&&b>H-5)&&!out.some(p=>p[0]===a&&p[1]===b))out.push([a,b])}return out}
+function newGame(){gen();px=1;py=1;keys=0;coins=0;steps=0;done=false;t0=Date.now();
+ seen=Array.from({length:H},()=>Array(W).fill(0));
+ items={keys:place(3),coins:place(14)};reveal();draw();msg('Collect 3 keys, then reach the golden door!')}
+function reveal(){for(let b=0;b<H;b++)for(let a=0;a<W;a++)if(Math.hypot(a-px,b-py)<4.2)seen[b][a]=1}
+function msg(s){document.getElementById('msg').textContent=s}
+function draw(){x.fillStyle='#0d1530';x.fillRect(0,0,880,620);
+ for(let b=0;b<H;b++)for(let a=0;a<W;a++){let X=ox+a*cell,Y=oy+b*cell,d=Math.hypot(a-px,b-py);
+  if(!seen[b][a]){x.fillStyle='#070b1a';x.fillRect(X,Y,cell,cell);continue}
+  let lit=Math.max(.25,1-d/5);
+  if(maze[b][a]===1){x.fillStyle=`rgb(${52*lit+20},${64*lit+22},${120*lit+30})`;x.fillRect(X,Y,cell,cell);
+   x.fillStyle='rgba(255,217,138,.25)';x.fillRect(X,Y,cell,3)}
+  else{x.fillStyle=`rgb(${24*lit+14},${32*lit+16},${58*lit+22})`;x.fillRect(X,Y,cell,cell)}}
+ // door
+ let dx=ox+(W-2)*cell,dy=oy+(H-2)*cell;x.font='24px serif';x.fillText(keys>=3?'🚪':'🔒',dx+2,dy+24);
+ items.coins.forEach(([a,b])=>{if(seen[b][a])x.fillText('🪙',ox+a*cell+3,oy+b*cell+23)});
+ items.keys.forEach(([a,b])=>{if(seen[b][a])x.fillText('🗝',ox+a*cell+3,oy+b*cell+23)});
+ // lantern glow + player
+ let g=x.createRadialGradient(ox+px*cell+15,oy+py*cell+15,10,ox+px*cell+15,oy+py*cell+15,130);
+ g.addColorStop(0,'rgba(255,200,90,.45)');g.addColorStop(1,'rgba(255,200,90,0)');x.fillStyle=g;
+ x.fillRect(0,0,880,620);x.font='26px serif';x.fillText('🏮',ox+px*cell+1,oy+py*cell+25);
+ // minimap
+ let mx=880-190,my=16,ms=6;x.fillStyle='rgba(5,8,20,.88)';x.fillRect(mx-8,my-8,W*ms+16,H*ms+30);
+ x.fillStyle='#ffd98a';x.font='bold 12px Georgia';x.fillText('🗺 MAP',mx,my+2);
+ for(let b=0;b<H;b++)for(let a=0;a<W;a++){if(!seen[b][a])continue;
+  x.fillStyle=maze[b][a]?'#3a4a8a':'#aebfff';x.fillRect(mx+a*ms,my+8+b*ms,ms-1,ms-1)}
+ x.fillStyle='#ffd98a';x.fillRect(mx+px*ms-1,my+8+py*ms-1,ms+1,ms+1);
+ x.fillStyle='#8ef0c1';x.fillRect(mx+(W-2)*ms-1,my+8+(H-2)*ms-1,ms+1,ms+1);
+ let total=0,sv=0;for(let b=0;b<H;b++)for(let a=0;a<W;a++){total++;if(seen[b][a])sv++}
+ document.getElementById('steps').textContent=steps;
+ document.getElementById('keys').textContent=keys+'/3';
+ document.getElementById('coins').textContent=coins;
+ document.getElementById('mapped').textContent=Math.round(sv/total*100)+'%';
+ document.getElementById('level').textContent=level}
+setInterval(()=>{if(!done)document.getElementById('time').textContent=((Date.now()-t0)/1000).toFixed(1)+'s'},100);
+addEventListener('keydown',e=>{let d={ArrowUp:[0,-1],w:[0,-1],ArrowDown:[0,1],s:[0,1],ArrowLeft:[-1,0],a:[-1,0],ArrowRight:[1,0],d:[1,0]}[e.key];
+ if(!d||done)return;e.preventDefault();let nx=px+d[0],ny=py+d[1];
+ if(maze[ny][nx]===1)return;px=nx;py=ny;steps++;reveal();
+ items.keys=items.keys.filter(([a,b])=>{if(a===px&&b===py){keys++;msg('🗝 Key '+keys+' of 3!');return false}return true});
+ items.coins=items.coins.filter(([a,b])=>{if(a===px&&b===py){coins++;return false}return true});
+ if(px===W-2&&py===H-2){if(keys>=3){done=true;let t=((Date.now()-t0)/1000).toFixed(1);
+   msg('🎉 Escaped in '+t+'s · '+steps+' steps · '+coins+' coins! Press New maze for level '+(++level)+'.')}
+  else msg('🔒 Locked — you need '+(3-keys)+' more key(s).')}
+ draw()});
+newGame();
+</script></body></html>
